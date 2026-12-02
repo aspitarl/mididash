@@ -30,15 +30,15 @@ Rack order is mono, then scale. Wire Mono before Scale to match.
 - Generic; could go upstream as its own pull request.
 
 ## Scale message (Scale input)
-Control change on MIDI channel 16 (status 0xBF):
+Control change on any channel (Live rewrites the channel to the track's MIDI To channel). CCs 102-104 have no defined use in MIDI; the first version used 118-120, but 120 is All Sound Off, so it was moved (2026-12-01).
 
 | CC | Value |
 |---|---|
-| 118 | root pitch class, 0 = C ... 11 = B |
-| 119 | intervals 0-5 above the root, bit i = interval i |
-| 120 | intervals 6-11 above the root, bit i = interval i + 6; applies root and intervals |
+| 102 | root pitch class, 0 = C ... 11 = B |
+| 103 | intervals 0-5 above the root, bit i = interval i |
+| 104 | intervals 6-11 above the root, bit i = interval i + 6; applies root and intervals |
 
-Send 118, 119, then 120. Nothing changes until 120 arrives. Example, D major (intervals 0 2 4 5 7 9 11): CC118=2, CC119=0b110101=53, CC120=0b101010=42.
+Send 102, 103, then 104. Nothing changes until 104 arrives. Example, D major (intervals 0 2 4 5 7 9 11): CC102=2, CC103=0b110101=53, CC104=0b101010=42.
 
 Sender: `elation/scale-out/scaleout.js` in a Max for Live MIDI Effect ([live.thisdevice] -> [js scaleout.js] -> [midiout]), using Live 12's `live_set` properties `root_note` and `scale_intervals` (both observable; Cycling '74 LOM docs, checked 2026-12-01). Route it through a Windows MIDI Services loopback port (built into Windows; no loopMIDI needed).
 
@@ -46,4 +46,4 @@ Sender: `elation/scale-out/scaleout.js` in a Max for Live MIDI Effect ([live.thi
 - Quantize with Ableton Link: deferred; not used in the sets.
 
 ## Tests
-`scale.rs` (12) and `mono.rs` (6) unit tests. The Tauri test binary does not start on Windows (STATUS_ENTRYPOINT_NOT_FOUND, affects all mididash tests), so run them on Linux, or in a scratch crate holding only `device.rs`, `scale.rs` and `mono.rs`. The hub bypass path has no automated test.
+`scale.rs` (13) and `mono.rs` (6) unit tests. The Tauri test binary does not start on Windows (STATUS_ENTRYPOINT_NOT_FOUND, affects all mididash tests), so run them on Linux, or in a scratch crate holding only `device.rs`, `scale.rs` and `mono.rs`. The hub bypass path has no automated test.

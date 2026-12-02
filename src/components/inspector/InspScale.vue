@@ -106,7 +106,7 @@ export default {
     {{ notes || 'all notes pass' }}
   </div>
   <div class="font-lighter mt-1rem" style="font-size: 0.85em">
-    Scale messages on the Scale input: channel 16, CC 118 root, CC 119 intervals 0-5, CC 120 intervals 6-11 (applies).
+    Scale messages on the Scale input (any channel): CC 102 root, CC 103 intervals 0-5, CC 104 intervals 6-11 (applies).
   </div>
 </template>
 

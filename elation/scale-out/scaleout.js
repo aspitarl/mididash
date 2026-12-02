@@ -1,21 +1,47 @@
 // Scale Out: sends Live's current root and scale to the mididash Scale node.
 // Max for Live MIDI Effect. Patch: [live.thisdevice] -> [js scaleout.js] -> [midiout]
 //
-// Message (MIDI channel 16, sent as raw bytes to midiout):
-//   CC 118 = root (0 = C ... 11 = B)
-//   CC 119 = intervals 0-5 above the root, bit i = interval i
-//   CC 120 = intervals 6-11 above the root, bit i = interval i + 6 (the receiver applies on this one)
-// Sent when the device loads, whenever the root or scale changes, and on a "bang" or "resend".
+// Message (control change; the channel does not matter, Live sets it from the track's MIDI To):
+//   CC 102 = root (0 = C ... 11 = B)
+//   CC 103 = intervals 0-5 above the root, bit i = interval i
+//   CC 104 = intervals 6-11 above the root, bit i = interval i + 6 (the receiver applies on this one)
+// Sent when the device loads, whenever the root or scale changes, and on "bang" or "resend".
+// Every update prints the raw values from Live to the Max Console.
 
 autowatch = 1;
 inlets = 1;
 outlets = 1;
 
-var STATUS = 0xBF; // control change, channel 16
+var STATUS = 0xBF; // control change, channel 16 (Live may rewrite the channel)
+var CC_ROOT = 102;
+var CC_LO = 103;
+var CC_HI = 104;
+
 var root = 0;
 var intervals = [0, 2, 3, 5, 7, 8, 10];
 var rootApi = null;
 var scaleApi = null;
+
+// All whole numbers in a value from the Live API, whatever its shape (number, list, string).
+function numbers(v) {
+    var s = (v instanceof Array) ? v.join(" ") : String(v);
+    var parts = s.split(/[\s,]+/);
+    var out = [];
+    for (var i = 0; i < parts.length; i++) {
+        if (/^-?\d+$/.test(parts[i])) out.push(parseInt(parts[i], 10));
+    }
+    return out;
+}
+
+function readRoot(v) {
+    var n = numbers(v);
+    if (n.length > 0) root = n[n.length - 1];
+}
+
+function readIntervals(v) {
+    var n = numbers(v);
+    if (n.length > 0) intervals = n;
+}
 
 // live.thisdevice bangs when the device is ready; the Live API can only be used after that
 function bang() {
@@ -24,8 +50,11 @@ function bang() {
         rootApi.property = "root_note";
         scaleApi = new LiveAPI(onScale, "live_set");
         scaleApi.property = "scale_intervals";
-        root = Number(rootApi.get("root_note"));
-        intervals = toList(scaleApi.get("scale_intervals"));
+        var r = rootApi.get("root_note");
+        var iv = scaleApi.get("scale_intervals");
+        post("Scale Out: raw get root_note = [" + r + "], scale_intervals = [" + iv + "]\n");
+        readRoot(r);
+        readIntervals(iv);
     }
     send();
 }
@@ -35,26 +64,17 @@ function resend() {
 }
 
 function onRoot(args) {
-    if (args[0] !== "root_note") return; // first callback is the object id
-    root = Number(args[1]);
+    post("Scale Out: raw root callback = [" + args + "]\n");
+    if (String(args[0]) !== "root_note") return; // the first callback carries the object id
+    readRoot(args.slice(1));
     send();
 }
 
 function onScale(args) {
-    if (args[0] !== "scale_intervals") return;
-    intervals = toList(args.slice(1));
+    post("Scale Out: raw scale callback = [" + args + "]\n");
+    if (String(args[0]) !== "scale_intervals") return;
+    readIntervals(args.slice(1));
     send();
-}
-
-function toList(v) {
-    var out = [];
-    if (v === null || v === undefined) return out;
-    if (typeof v === "number") return [v];
-    for (var i = 0; i < v.length; i++) {
-        var n = Number(v[i]);
-        if (!isNaN(n)) out.push(n);
-    }
-    return out;
 }
 
 function send() {
@@ -64,10 +84,10 @@ function send() {
         mask |= (1 << iv);
     }
     var r = ((root % 12) + 12) % 12;
-    cc(118, r);
-    cc(119, mask & 0x3F);
-    cc(120, (mask >> 6) & 0x3F);
-    post("Scale Out: root " + r + " intervals " + intervals.join(" ") + "\n");
+    cc(CC_ROOT, r);
+    cc(CC_LO, mask & 0x3F);
+    cc(CC_HI, (mask >> 6) & 0x3F);
+    post("Scale Out: sent root " + r + " intervals " + intervals.join(" ") + "\n");
 }
 
 function cc(num, value) {

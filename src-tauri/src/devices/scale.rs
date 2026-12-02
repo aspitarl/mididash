@@ -8,18 +8,18 @@ use crate::devices::device::Device;
  * Scale: forces notes into a scale.
  *
  * Ports: in "*" (notes; everything else passes through), in "scale" (scale messages), out "*".
- * Scale messages on the "scale" port: CC on channel 16 (status 0xBF)
- *   CC 118 = root pitch class (0-11)
- *   CC 119 = scale intervals 0-5 relative to the root, bit i = interval i
- *   CC 120 = scale intervals 6-11 relative to the root, bit i = interval i + 6; commits root and intervals
+ * Scale messages on the "scale" port: CC on any channel (the port is only for scale messages;
+ * Live rewrites the channel to the track's output channel). CCs 102-104 have no defined use.
+ *   CC 102 = root pitch class (0-11)
+ *   CC 103 = scale intervals 0-5 relative to the root, bit i = interval i
+ *   CC 104 = scale intervals 6-11 relative to the root, bit i = interval i + 6; commits root and intervals
  * Note-offs release the note that the note-on was mapped to, even if the scale changed in between.
  * Bypassed: notes pass unchanged (still tracked, so note-offs stay correct); scale messages still apply.
  */
 
-pub const SCALE_CHANNEL: u8 = 15; // MIDI channel 16
-pub const CC_ROOT: u8 = 118;
-pub const CC_MASK_LO: u8 = 119;
-pub const CC_MASK_HI: u8 = 120;
+pub const CC_ROOT: u8 = 102;
+pub const CC_MASK_LO: u8 = 103;
+pub const CC_MASK_HI: u8 = 104;
 pub const PORT_SCALE: &str = "scale";
 
 /// Natural minor, the default (matches the Ableton Scale devices in the sets).
@@ -108,7 +108,7 @@ impl ScaleNode {
     }
 
     fn on_scale_message(&mut self, bytes: &[u8]) {
-        if bytes.len() != 3 || bytes[0] != 0xB0 | SCALE_CHANNEL {
+        if bytes.len() != 3 || bytes[0] & 0xF0 != 0xB0 {
             return;
         }
         let value = bytes[2] as u16;
@@ -289,11 +289,23 @@ mod tests {
         let mut g = ScaleNode::new("g");
         run(&mut g, PORT_SCALE, &[0xBF, CC_ROOT, 2]);
         run(&mut g, PORT_SCALE, &[0xBF, CC_MASK_LO, (MAJOR & 0x3F) as u8]);
-        assert_eq!(g.root, 0, "nothing applies before CC 120");
+        assert_eq!(g.root, 0, "nothing applies before CC 104");
         run(&mut g, PORT_SCALE, &[0xBF, CC_MASK_HI, (MAJOR >> 6) as u8]);
         assert_eq!((g.root, g.intervals), (2, MAJOR));
         assert_eq!(g.snap_note(63), 62); // D# -> D
         assert_eq!(g.snap_note(66), 66); // F# in D major
+    }
+
+    #[test]
+    fn scale_message_on_any_channel() {
+        let mut g = ScaleNode::new("g");
+        run(&mut g, PORT_SCALE, &[0xB0, CC_ROOT, 4]);
+        run(&mut g, PORT_SCALE, &[0xB0, CC_MASK_LO, (MAJOR & 0x3F) as u8]);
+        run(&mut g, PORT_SCALE, &[0xB0, CC_MASK_HI, (MAJOR >> 6) as u8]);
+        assert_eq!((g.root, g.intervals), (4, MAJOR));
+        // CC 120 (All Sound Off) is not a scale message
+        run(&mut g, PORT_SCALE, &[0xB0, 120, 0]);
+        assert_eq!((g.root, g.intervals), (4, MAJOR));
     }
 
     #[test]
