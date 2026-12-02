@@ -40,7 +40,7 @@ Control change on any channel (Live rewrites the channel to the track's MIDI To 
 
 Send 102, 103, then 104. Nothing changes until 104 arrives. Example, D major (intervals 0 2 4 5 7 9 11): CC102=2, CC103=0b110101=53, CC104=0b101010=42.
 
-Sender: `elation/scale-out/scaleout.js` in a Max for Live MIDI Effect ([live.thisdevice] -> [js scaleout.js] -> [midiout]), using Live 12's `live_set` properties `root_note` and `scale_intervals` (both observable; Cycling '74 LOM docs, checked 2026-12-01). Route it through a Windows MIDI Services loopback port (built into Windows; no loopMIDI needed).
+Sender: the Scale Out Max for Live device, kept in elation-station `m4l-devices/` (`Scale Out.amxd` and `scaleout.js`), a MIDI Effect ([live.thisdevice] -> [js scaleout.js] -> [midiout]), using Live 12's `live_set` properties `root_note` and `scale_intervals` (both observable; Cycling '74 LOM docs, checked 2026-12-01). Route it through a Windows MIDI Services loopback port (built into Windows; no loopMIDI needed).
 
 ## Later
 - Quantize with Ableton Link: deferred; not used in the sets.
