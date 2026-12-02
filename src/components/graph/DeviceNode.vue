@@ -7,7 +7,8 @@ import IVirtual from '../../assets/virtual.svg'
 import IMap from '../../assets/map.svg'
 import ISplit from '../../assets/split.svg'
 import IDelay from '../../assets/delay.svg'
-import IGuider from '../../assets/guider.svg'
+import IScale from '../../assets/scale.svg'
+import IMono from '../../assets/mono.svg'
 import IMonitor from '../../assets/monitor.svg'
 import INote from '../../assets/note.svg'
 import IScript from '../../assets/script.svg'
@@ -22,7 +23,8 @@ export default {
     IMap,
     ISplit,
     IDelay,
-    IGuider,
+    IScale,
+    IMono,
     IMonitor,
     INote,
     IScript,
@@ -47,6 +49,7 @@ export default {
   },
   computed: {
     isIO: vm => ['input', 'virtual', 'output'].includes(vm.device.class),
+    canBypass: vm => !['input', 'virtual', 'output', 'note'].includes(vm.device.class),
     edgesFrom: vm => vm.$store.graph.edges.filter(e => e.from === vm.device.id),
     edgesTo: vm => vm.$store.graph.edges.filter(e => e.to === vm.device.id),
     inputs: vm => vm.device.inPorts.filter(i => !i.hidden),
@@ -171,6 +174,14 @@ export default {
           <component :is="`i-${device.class}`" class="icon">
           </component>
           <div v-if="device.name">{{ device.name }}</div>
+          <div
+            v-if="canBypass"
+            class="bypass-btn"
+            :class="{ off: device.bypassed }"
+            :title="device.bypassed ? 'Bypassed: click to turn on' : 'On: click to bypass'"
+            @click.stop="$store.graph.setBypass(device.id, !device.bypassed)"
+            @mousedown.stop
+          ></div>
           <slot name="header">
           </slot>
         </div>
@@ -238,6 +249,19 @@ export default {
 
 
 <style scoped>
+.bypass-btn {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--edge-color);
+  border: 1px solid var(--edge-color);
+  cursor: pointer;
+}
+.bypass-btn.off {
+  background: transparent;
+  border-color: var(--text-lighter);
+}
 .d-node {
   height: auto;
   position: relative;

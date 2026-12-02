@@ -1,5 +1,5 @@
 use crate::{app, devices::device::Device, globals::EVT_MIDI};
-use std::{io, sync::{Arc, Mutex}};
+use std::{collections::HashSet, io, sync::{Arc, Mutex}};
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -40,6 +40,7 @@ pub struct Hub {
     devices: Vec<Box<dyn Device>>,
     connectors: Vec<Connector>,
     paused: bool,
+    bypassed: HashSet<String>,
 }
 
 // Static singleton instance of Hub using Lazy for thread-safe initialization
@@ -51,6 +52,7 @@ impl Hub {
             devices: Vec::new(),
             connectors: Vec::new(),
             paused: false,
+            bypassed: HashSet::new(),
         }
     }
 
@@ -65,6 +67,35 @@ impl Hub {
         }
         self.devices.clear();
         self.connectors.clear();
+        self.bypassed.clear();
+    }
+
+    /**
+     * Bypass a device: messages pass through it unchanged.
+     * Devices that handle bypass themselves are told, and what they return (e.g. note-offs) is sent on.
+     */
+    pub fn set_bypass(&mut self, id: &str, bypassed: bool) -> Result<(), String> {
+        let device = self.devices.iter_mut().find(|d| d.get_id() == id)
+            .ok_or_else(|| format!("Device not found {}", id))?;
+        let changed = if bypassed { self.bypassed.insert(id.to_string()) } else { self.bypassed.remove(id) };
+        if !changed || !device.handles_bypass() {
+            return Ok(());
+        }
+        let released = device.set_bypass(bypassed);
+        let mut results = Vec::new();
+        for (port, payload) in released {
+            for c in self.connectors.iter().filter(|c| c.from == id && c.from_port == port) {
+                results.push((payload.clone(), c.from.clone(), c.to.clone(), c.from_port.clone(), c.to_port.clone()));
+            }
+        }
+        for (payload, from, to, from_port, to_port) in results {
+            self.process(0, &payload, &from, &to, &from_port, &to_port);
+        }
+        Ok(())
+    }
+
+    pub fn is_bypassed(&self, id: &str) -> bool {
+        self.bypassed.contains(id)
     }
 
     pub fn add_device(&mut self, device: Box<dyn Device>) -> bool {
@@ -189,7 +220,12 @@ impl Hub {
             // fetch the matching device to this connector destination
             if let Some(device) = self.devices.iter_mut().find(|d| d.get_id() == c.to) {
                 // process the midi message inside the device,
-                let processed = device.process(&bytes.clone(), from, to, from_port, to_port);
+                // or pass it straight through if the device is bypassed and leaves bypass to the hub
+                let processed = if self.bypassed.contains(&c.to) && !device.handles_bypass() {
+                    if to_port == "*" { vec![("*".to_string(), bytes.clone())] } else { vec![] }
+                } else {
+                    device.process(&bytes.clone(), from, to, from_port, to_port)
+                };
                 for result in processed {
                     let target_port = result.0;
                     let payload = result.1;

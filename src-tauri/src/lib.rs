@@ -26,7 +26,8 @@ pub mod devices {
     pub mod splitter;
     pub mod mapper;
     pub mod delay;
-    pub mod guider;
+    pub mod scale;
+    pub mod mono;
     pub mod script;
     pub mod trigger;
 }
@@ -160,6 +161,7 @@ pub fn run() {
             commands::disconnect,
             commands::add_device,
             commands::set_device_data,
+            commands::set_bypass,
             commands::get_device_data,
             commands::get_device,
             commands::reconnect_device,

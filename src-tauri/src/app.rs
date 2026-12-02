@@ -15,7 +15,8 @@ use std::sync::OnceLock;
 use lazy_static::lazy_static;
 
 use crate::devices::delay::Delay;
-use crate::devices::guider::Guider;
+use crate::devices::mono::Mono;
+use crate::devices::scale::ScaleNode;
 use crate::devices::device::Device;
 use crate::devices::input::Input;
 use crate::devices::mapper::Mapper;
@@ -230,16 +231,18 @@ pub fn load_project(project: Project) -> Result<(), Box<dyn std::error::Error>> 
                 delay.set_data("delay".to_string(), d.get("delay").unwrap().clone())?;
                 hub.add_device(Box::new(delay));
             },
-            "guider" => {
-                let mut guider = Guider::new(id);
+            "scale" => {
+                let mut scale = ScaleNode::new(id);
                 let settings = json!({
                     "root": d.get("root").cloned().unwrap_or(json!(0)),
-                    "intervals": d.get("intervals").cloned().unwrap_or(json!(crate::devices::guider::MINOR)),
+                    "intervals": d.get("intervals").cloned().unwrap_or(json!(crate::devices::scale::MINOR)),
                     "snap": d.get("snap").cloned().unwrap_or(json!("down")),
-                    "mono": d.get("mono").cloned().unwrap_or(json!(false)),
                 });
-                guider.set_data("settings".to_string(), settings)?;
-                hub.add_device(Box::new(guider));
+                scale.set_data("settings".to_string(), settings)?;
+                hub.add_device(Box::new(scale));
+            },
+            "mono" => {
+                hub.add_device(Box::new(Mono::new(id)));
             },
             "trigger" => {
                 let trigger = Trigger::new(id);
@@ -257,6 +260,9 @@ pub fn load_project(project: Project) -> Result<(), Box<dyn std::error::Error>> 
             _ => {
                 eprintln!("Load file invalid device class {}", class);
             }
+        }
+        if d.get("bypassed").and_then(Value::as_bool) == Some(true) {
+            let _ = hub.set_bypass(id, true);
         }
     }
 

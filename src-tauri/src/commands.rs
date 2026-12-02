@@ -1,5 +1,6 @@
 use crate::devices::delay::Delay;
-use crate::devices::guider::Guider;
+use crate::devices::mono::Mono;
+use crate::devices::scale::ScaleNode;
 use crate::devices::script::Script;
 use crate::devices::trigger::Trigger;
 use crate::{app, utils};
@@ -177,8 +178,11 @@ pub fn add_device(id: String, class: String) -> Result<Value, String> {
         "delay" => {
             device = Some(Box::new(Delay::new(&id)));
         },
-        "guider" => {
-            device = Some(Box::new(Guider::new(&id)));
+        "scale" => {
+            device = Some(Box::new(ScaleNode::new(&id)));
+        },
+        "mono" => {
+            device = Some(Box::new(Mono::new(&id)));
         },
         "trigger" => {
             device = Some(Box::new(Trigger::new(&id)));
@@ -201,6 +205,15 @@ pub fn add_device(id: String, class: String) -> Result<Value, String> {
         Err(format!("Device already exists {}", id))?;
     }
     Ok(res)
+}
+
+#[tauri::command]
+pub fn set_bypass(id: String, bypassed: bool) -> Result<(), String> {
+    let hub_instance = Hub::get_instance();
+    let mut hub = hub_instance
+        .lock()
+        .map_err(|e| format!("Failed to acquire hub lock: {:?}", e))?;
+    hub.set_bypass(&id, bypassed)
 }
 
 #[tauri::command]

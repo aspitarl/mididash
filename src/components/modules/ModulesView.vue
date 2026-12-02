@@ -8,7 +8,8 @@ import IVirtual from '../../assets/virtual.svg'
 import IMap from '../../assets/map.svg'
 import ISplit from '../../assets/split.svg'
 import IDelay from '../../assets/delay.svg'
-import IGuider from '../../assets/guider.svg'
+import IScale from '../../assets/scale.svg'
+import IMono from '../../assets/mono.svg'
 import IMonitor from '../../assets/monitor.svg'
 import INote from '../../assets/note.svg'
 import IScript from '../../assets/script.svg'
@@ -24,7 +25,8 @@ export default {
     IMap,
     ISplit,
     IDelay,
-    IGuider,
+    IScale,
+    IMono,
     IMonitor,
     INote,
     IScript,
@@ -158,13 +160,22 @@ export default {
           <div>Delay</div>
         </div>
         <div
-          class="guider list-item flex gap-8" :draggable="true"
-          @dragstart="e => onDragstart(e, { class: 'guider' })"
+          class="scale list-item flex gap-8" :draggable="true"
+          @dragstart="e => onDragstart(e, { class: 'scale' })"
           @dragend="onDragend"
         >
-          <i-guider class="icon">
-          </i-guider>
-          <div>Guider</div>
+          <i-scale class="icon">
+          </i-scale>
+          <div>Scale</div>
+        </div>
+        <div
+          class="mono list-item flex gap-8" :draggable="true"
+          @dragstart="e => onDragstart(e, { class: 'mono' })"
+          @dragend="onDragend"
+        >
+          <i-mono class="icon">
+          </i-mono>
+          <div>Mono</div>
         </div>
         <div
           class="monitor list-item flex gap-8" :draggable="true"

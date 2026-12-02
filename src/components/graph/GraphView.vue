@@ -391,7 +391,7 @@ export default {
           v-for="node in nodes" :key="node.id"
           :data="node"
           :drag-threshold="2"
-          :style="node.disconnected && 'opacity: 0.4'"
+          :style="(node.disconnected && 'opacity: 0.4') || (node.bypassed && 'opacity: 0.45')"
           :snap-to="($store.app.settings.disableGridSnap && !$store.app.keys.shift) ||
             (!$store.app.settings.disableGridSnap && $store.app.keys.shift) ? 0 : 16"
         >

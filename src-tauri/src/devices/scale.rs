@@ -5,17 +5,15 @@ use std::error::Error as StdErr;
 use crate::devices::device::Device;
 
 /*
- * Guider: forces notes into a scale.
+ * Scale: forces notes into a scale.
  *
- * Ports: in "*" (notes and everything else, passed through), in "scale" (scale messages), out "*".
+ * Ports: in "*" (notes; everything else passes through), in "scale" (scale messages), out "*".
  * Scale messages on the "scale" port: CC on channel 16 (status 0xBF)
  *   CC 118 = root pitch class (0-11)
  *   CC 119 = scale intervals 0-5 relative to the root, bit i = interval i
  *   CC 120 = scale intervals 6-11 relative to the root, bit i = interval i + 6; commits root and intervals
  * Note-offs release the note that the note-on was mapped to, even if the scale changed in between.
- *
- * Mono (off by default): one note per channel, last key wins. Releasing the newest key brings back
- * the most recent key still held, snapped to the current scale. Releasing an older key is silent.
+ * Bypassed: notes pass unchanged (still tracked, so note-offs stay correct); scale messages still apply.
  */
 
 pub const SCALE_CHANNEL: u8 = 15; // MIDI channel 16
@@ -23,6 +21,9 @@ pub const CC_ROOT: u8 = 118;
 pub const CC_MASK_LO: u8 = 119;
 pub const CC_MASK_HI: u8 = 120;
 pub const PORT_SCALE: &str = "scale";
+
+/// Natural minor, the default (matches the Ableton Scale devices in the sets).
+pub const MINOR: u16 = 0b0101_1010_1101; // intervals 0 2 3 5 7 8 10
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
@@ -33,23 +34,22 @@ pub enum Snap {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
-pub struct GuiderSettings {
+pub struct ScaleSettings {
     pub root: u8,
     /// 12 bits, bit i set = interval i above the root is in the scale. 0 = pass notes through.
     pub intervals: u16,
     pub snap: Snap,
-    #[serde(default)]
-    pub mono: bool,
 }
 
 #[derive(Serialize)]
-pub struct Guider {
+pub struct ScaleNode {
     pub id: String,
     pub class: String,
     pub root: u8,
     pub intervals: u16,
     pub snap: Snap,
-    pub mono: bool,
+    #[serde(skip_serializing)]
+    bypassed: bool,
     #[serde(skip_serializing)]
     pending_root: u8,
     #[serde(skip_serializing)]
@@ -60,86 +60,26 @@ pub struct Guider {
     /// how many held keys sound each (channel, output note)
     #[serde(skip_serializing)]
     sounding: HashMap<(u8, u8), u32>,
-    /// mono: keys held per channel, oldest first, with their velocity
-    #[serde(skip_serializing)]
-    mono_stack: HashMap<u8, Vec<(u8, u8)>>,
-    /// mono: the note sounding per channel
-    #[serde(skip_serializing)]
-    mono_sounding: HashMap<u8, u8>,
-    /// note-offs to send before the next output, after a mono on/off switch
-    #[serde(skip_serializing)]
-    pending_out: Vec<Vec<u8>>,
 }
 
-/// Natural minor, the default (matches the Ableton Scale devices in the sets).
-pub const MINOR: u16 = 0b0101_1010_1101; // intervals 0 2 3 5 7 8 10
+fn out(bytes: Vec<u8>) -> (String, Vec<u8>) {
+    ("*".to_string(), bytes)
+}
 
-impl Guider {
+impl ScaleNode {
     pub fn new(id: &str) -> Self {
-        Guider {
+        ScaleNode {
             id: String::from(id),
-            class: String::from("guider"),
+            class: String::from("scale"),
             root: 0,
             intervals: MINOR,
             snap: Snap::Down,
-            mono: false,
+            bypassed: false,
             pending_root: 0,
             pending_lo: MINOR & 0x3F,
             held: HashMap::new(),
             sounding: HashMap::new(),
-            mono_stack: HashMap::new(),
-            mono_sounding: HashMap::new(),
-            pending_out: vec![],
         }
-    }
-
-    /// Note-offs for everything sounding, and forget all held keys.
-    fn release_all(&mut self) -> Vec<Vec<u8>> {
-        let mut offs: Vec<Vec<u8>> = self.sounding.keys().map(|&(ch, n)| vec![0x80 | ch, n, 0]).collect();
-        offs.extend(self.mono_sounding.iter().map(|(&ch, &n)| vec![0x80 | ch, n, 0]));
-        offs.sort();
-        self.held.clear();
-        self.sounding.clear();
-        self.mono_stack.clear();
-        self.mono_sounding.clear();
-        offs
-    }
-
-    fn mono_on(&mut self, status: u8, key: u8, vel: u8) -> Vec<(String, Vec<u8>)> {
-        let ch = status & 0x0F;
-        let stack = self.mono_stack.entry(ch).or_default();
-        stack.retain(|&(k, _)| k != key);
-        stack.push((key, vel));
-        let mut out = vec![];
-        if let Some(prev) = self.mono_sounding.remove(&ch) {
-            out.push(("*".to_string(), vec![0x80 | ch, prev, 0]));
-        }
-        let mapped = self.snap_note(key);
-        self.mono_sounding.insert(ch, mapped);
-        out.push(("*".to_string(), vec![status, mapped, vel]));
-        out
-    }
-
-    fn mono_off(&mut self, status: u8, key: u8, vel: u8) -> Vec<(String, Vec<u8>)> {
-        let ch = status & 0x0F;
-        let Some(stack) = self.mono_stack.get_mut(&ch) else { return vec![] };
-        let Some(pos) = stack.iter().position(|&(k, _)| k == key) else { return vec![] };
-        let was_newest = pos + 1 == stack.len();
-        stack.remove(pos);
-        if !was_newest {
-            return vec![];
-        }
-        let back = stack.last().copied();
-        let mut out = vec![];
-        if let Some(m) = self.mono_sounding.remove(&ch) {
-            out.push(("*".to_string(), vec![status, m, vel]));
-        }
-        if let Some((k, v)) = back {
-            let mapped = self.snap_note(k);
-            self.mono_sounding.insert(ch, mapped);
-            out.push(("*".to_string(), vec![0x90 | ch, mapped, v]));
-        }
-        out
     }
 
     fn in_scale(&self, note: i32) -> bool {
@@ -185,17 +125,17 @@ impl Guider {
 
     fn note_on(&mut self, status: u8, note: u8, vel: u8) -> Vec<(String, Vec<u8>)> {
         let ch = status & 0x0F;
-        let mut out = vec![];
+        let mut res = vec![];
         // a repeated note-on for a key already held: release its old mapping first
-        out.extend(self.note_off(0x80 | ch, note, 0));
-        let mapped = self.snap_note(note);
+        res.extend(self.note_off(0x80 | ch, note, 0));
+        let mapped = if self.bypassed { note } else { self.snap_note(note) };
         self.held.insert((ch, note), mapped);
         let count = self.sounding.entry((ch, mapped)).or_insert(0);
         *count += 1;
         if *count == 1 {
-            out.push(("*".to_string(), vec![status, mapped, vel]));
+            res.push(out(vec![status, mapped, vel]));
         }
-        out
+        res
     }
 
     fn note_off(&mut self, status: u8, note: u8, vel: u8) -> Vec<(String, Vec<u8>)> {
@@ -207,14 +147,23 @@ impl Guider {
             *count -= 1;
             if *count == 0 {
                 self.sounding.remove(&(ch, mapped));
-                return vec![("*".to_string(), vec![status, mapped, vel])];
+                return vec![out(vec![status, mapped, vel])];
             }
         }
         vec![]
     }
+
+    /// Note-offs for everything sounding; forget all held keys.
+    fn release_all(&mut self) -> Vec<(String, Vec<u8>)> {
+        let mut notes: Vec<(u8, u8)> = self.sounding.keys().copied().collect();
+        notes.sort();
+        self.held.clear();
+        self.sounding.clear();
+        notes.into_iter().map(|(ch, n)| out(vec![0x80 | ch, n, 0])).collect()
+    }
 }
 
-impl Device for Guider {
+impl Device for ScaleNode {
     fn get_id(&self) -> &str { &self.id }
     fn get_class(&self) -> &str { &self.class }
     fn destroy(&mut self) {}
@@ -222,16 +171,11 @@ impl Device for Guider {
 
     fn set_data(&mut self, key: String, data: Value) -> Result<(), String> {
         if key == "settings" {
-            let s: GuiderSettings = serde_json::from_value(data)
-                .map_err(|err| format!("Failed to deserialize guider settings {}", err))?;
+            let s: ScaleSettings = serde_json::from_value(data)
+                .map_err(|err| format!("Failed to deserialize scale settings {}", err))?;
             self.root = s.root % 12;
             self.intervals = s.intervals & 0x0FFF;
             self.snap = s.snap;
-            if s.mono != self.mono {
-                let offs = self.release_all();
-                self.pending_out.extend(offs);
-                self.mono = s.mono;
-            }
             self.pending_root = self.root;
             self.pending_lo = self.intervals & 0x3F;
         }
@@ -243,6 +187,16 @@ impl Device for Guider {
 
     fn serialize(&self) -> Result<Value, Error> {
         serde_json::to_value(self)
+    }
+
+    fn handles_bypass(&self) -> bool { true }
+
+    fn set_bypass(&mut self, bypassed: bool) -> Vec<(String, Vec<u8>)> {
+        if bypassed == self.bypassed {
+            return vec![];
+        }
+        self.bypassed = bypassed;
+        self.release_all()
     }
 
     fn process(
@@ -257,31 +211,6 @@ impl Device for Guider {
             self.on_scale_message(bytes);
             return vec![];
         }
-        let mut out: Vec<(String, Vec<u8>)> = self.pending_out.drain(..).map(|b| ("*".to_string(), b)).collect();
-        out.extend(self.route(bytes));
-        out
-    }
-}
-
-impl Guider {
-    fn route(&mut self, bytes: &Vec<u8>) -> Vec<(String, Vec<u8>)> {
-        if bytes.len() == 3 && self.mono {
-            let kind = bytes[0] & 0xF0;
-            let ch = bytes[0] & 0x0F;
-            match kind {
-                0x90 if bytes[2] > 0 => return self.mono_on(bytes[0], bytes[1], bytes[2]),
-                0x90 | 0x80 => return self.mono_off(bytes[0], bytes[1], bytes[2]),
-                0xA0 => {
-                    // aftertouch only from the newest key, on the sounding note
-                    let newest = self.mono_stack.get(&ch).and_then(|s| s.last()).map(|&(k, _)| k);
-                    return match (newest, self.mono_sounding.get(&ch)) {
-                        (Some(k), Some(&m)) if k == bytes[1] => vec![("*".to_string(), vec![bytes[0], m, bytes[2]])],
-                        _ => vec![],
-                    };
-                }
-                _ => {}
-            }
-        }
         if bytes.len() == 3 {
             let kind = bytes[0] & 0xF0;
             let ch = bytes[0] & 0x0F;
@@ -291,12 +220,12 @@ impl Guider {
                 0xA0 => {
                     // poly aftertouch follows the key's mapped note
                     let mapped = self.held.get(&(ch, bytes[1])).copied().unwrap_or(bytes[1]);
-                    return vec![("*".to_string(), vec![bytes[0], mapped, bytes[2]])];
+                    return vec![out(vec![bytes[0], mapped, bytes[2]])];
                 }
                 _ => {}
             }
         }
-        vec![("*".to_string(), bytes.clone())]
+        vec![out(bytes.clone())]
     }
 }
 
@@ -304,20 +233,22 @@ impl Guider {
 mod tests {
     use super::*;
 
-    fn run(g: &mut Guider, port: &str, bytes: &[u8]) -> Vec<Vec<u8>> {
+    fn run(g: &mut ScaleNode, port: &str, bytes: &[u8]) -> Vec<Vec<u8>> {
         g.process(&bytes.to_vec(), "x", "g", "*", port).into_iter().map(|(_, b)| b).collect()
     }
 
-    fn set_scale(g: &mut Guider, root: u8, intervals: u16) {
+    fn set_scale(g: &mut ScaleNode, root: u8, intervals: u16) {
         run(g, PORT_SCALE, &[0xBF, CC_ROOT, root]);
         run(g, PORT_SCALE, &[0xBF, CC_MASK_LO, (intervals & 0x3F) as u8]);
         run(g, PORT_SCALE, &[0xBF, CC_MASK_HI, (intervals >> 6) as u8]);
     }
 
+    const MAJOR: u16 = 0b1010_1011_0101; // 0 2 4 5 7 9 11
+
     #[test]
     fn default_is_c_minor_snapping_down_like_the_ableton_sets() {
         // the saved Scale device mapping in the sets: 1->0, 4->3, 6->5, 9->8, 11->10
-        let g = Guider::new("g");
+        let g = ScaleNode::new("g");
         let expect = [0, 0, 2, 3, 3, 5, 5, 7, 8, 8, 10, 10];
         for pc in 0..12u8 {
             assert_eq!(g.snap_note(60 + pc) - 60, expect[pc as usize], "pc {}", pc);
@@ -326,27 +257,26 @@ mod tests {
 
     #[test]
     fn snap_up_and_nearest() {
-        let mut g = Guider::new("g");
+        let mut g = ScaleNode::new("g");
         g.snap = Snap::Up;
         assert_eq!(g.snap_note(61), 62);
         assert_eq!(g.snap_note(71), 72);
         g.snap = Snap::Nearest;
-        // C major: C# is 1 from C and 1 from D, ties go down
-        g.intervals = 0b1010_1011_0101;
+        g.intervals = MAJOR; // C# is 1 from C and 1 from D: ties go down
         assert_eq!(g.snap_note(61), 60);
         assert_eq!(g.snap_note(66), 65);
     }
 
     #[test]
     fn empty_scale_passes_through() {
-        let mut g = Guider::new("g");
+        let mut g = ScaleNode::new("g");
         g.intervals = 0;
         assert_eq!(g.snap_note(61), 61);
     }
 
     #[test]
     fn edges_of_the_note_range_stay_valid() {
-        let mut g = Guider::new("g");
+        let mut g = ScaleNode::new("g");
         g.root = 1; // C# minor: C (note 0) is out of scale and nothing is below it, so it goes up
         assert_eq!(g.snap_note(0), 1);
         // G9 (127) in C# minor is out of scale; snapping up would pass 127, so it goes down
@@ -356,28 +286,26 @@ mod tests {
 
     #[test]
     fn scale_message_sets_root_and_intervals_on_commit() {
-        let mut g = Guider::new("g");
-        // D major: intervals 0 2 4 5 7 9 11
-        let major = 0b1010_1011_0101;
+        let mut g = ScaleNode::new("g");
         run(&mut g, PORT_SCALE, &[0xBF, CC_ROOT, 2]);
-        run(&mut g, PORT_SCALE, &[0xBF, CC_MASK_LO, (major & 0x3F) as u8]);
+        run(&mut g, PORT_SCALE, &[0xBF, CC_MASK_LO, (MAJOR & 0x3F) as u8]);
         assert_eq!(g.root, 0, "nothing applies before CC 120");
-        run(&mut g, PORT_SCALE, &[0xBF, CC_MASK_HI, (major >> 6) as u8]);
-        assert_eq!((g.root, g.intervals), (2, major));
+        run(&mut g, PORT_SCALE, &[0xBF, CC_MASK_HI, (MAJOR >> 6) as u8]);
+        assert_eq!((g.root, g.intervals), (2, MAJOR));
         assert_eq!(g.snap_note(63), 62); // D# -> D
         assert_eq!(g.snap_note(66), 66); // F# in D major
     }
 
     #[test]
     fn scale_cc_on_the_main_port_passes_through() {
-        let mut g = Guider::new("g");
+        let mut g = ScaleNode::new("g");
         assert_eq!(run(&mut g, "*", &[0xBF, CC_ROOT, 2]), vec![vec![0xBF, CC_ROOT, 2]]);
         assert_eq!(g.root, 0);
     }
 
     #[test]
     fn note_off_releases_the_mapped_note_after_a_scale_change() {
-        let mut g = Guider::new("g");
+        let mut g = ScaleNode::new("g");
         assert_eq!(run(&mut g, "*", &[0x90, 61, 100]), vec![vec![0x90, 60, 100]]);
         set_scale(&mut g, 1, MINOR); // now C# is the root
         assert_eq!(run(&mut g, "*", &[0x80, 61, 0]), vec![vec![0x80, 60, 0]]);
@@ -385,7 +313,7 @@ mod tests {
 
     #[test]
     fn two_keys_on_one_note_release_once_both_are_up() {
-        let mut g = Guider::new("g");
+        let mut g = ScaleNode::new("g");
         assert_eq!(run(&mut g, "*", &[0x90, 60, 100]), vec![vec![0x90, 60, 100]]);
         assert!(run(&mut g, "*", &[0x90, 61, 90]).is_empty()); // C# -> C, already sounding
         assert!(run(&mut g, "*", &[0x90, 60, 0]).is_empty()); // note-on velocity 0 = off
@@ -394,7 +322,7 @@ mod tests {
 
     #[test]
     fn channels_are_separate() {
-        let mut g = Guider::new("g");
+        let mut g = ScaleNode::new("g");
         assert_eq!(run(&mut g, "*", &[0x90, 61, 100]), vec![vec![0x90, 60, 100]]);
         assert_eq!(run(&mut g, "*", &[0x91, 61, 100]), vec![vec![0x91, 60, 100]]);
         assert_eq!(run(&mut g, "*", &[0x81, 61, 0]), vec![vec![0x81, 60, 0]]);
@@ -403,7 +331,7 @@ mod tests {
 
     #[test]
     fn unknown_note_off_is_dropped_and_other_messages_pass() {
-        let mut g = Guider::new("g");
+        let mut g = ScaleNode::new("g");
         assert!(run(&mut g, "*", &[0x80, 61, 0]).is_empty());
         assert_eq!(run(&mut g, "*", &[0xB0, 21, 64]), vec![vec![0xB0, 21, 64]]);
         assert_eq!(run(&mut g, "*", &[0xE0, 0, 64]), vec![vec![0xE0, 0, 64]]);
@@ -411,74 +339,27 @@ mod tests {
     }
 
     #[test]
-    fn mono_new_key_cuts_the_old_one() {
-        let mut g = Guider::new("g");
-        g.mono = true;
-        assert_eq!(run(&mut g, "*", &[0x90, 60, 100]), vec![vec![0x90, 60, 100]]);
-        assert_eq!(run(&mut g, "*", &[0x90, 63, 90]), vec![vec![0x80, 60, 0], vec![0x90, 63, 90]]);
-    }
-
-    #[test]
-    fn mono_releasing_the_newest_key_brings_back_the_older_held_note() {
-        let mut g = Guider::new("g");
-        g.mono = true;
-        run(&mut g, "*", &[0x90, 60, 100]);
-        run(&mut g, "*", &[0x90, 61, 90]); // C# -> C in C minor... same note as the held key
-        run(&mut g, "*", &[0x90, 67, 80]);
-        assert_eq!(run(&mut g, "*", &[0x80, 67, 0]), vec![vec![0x80, 67, 0], vec![0x90, 60, 90]]);
-        assert_eq!(run(&mut g, "*", &[0x80, 61, 0]), vec![vec![0x80, 60, 0], vec![0x90, 60, 100]]);
-        assert_eq!(run(&mut g, "*", &[0x80, 60, 0]), vec![vec![0x80, 60, 0]]);
-    }
-
-    #[test]
-    fn mono_releasing_an_older_key_is_silent() {
-        let mut g = Guider::new("g");
-        g.mono = true;
-        run(&mut g, "*", &[0x90, 60, 100]);
-        run(&mut g, "*", &[0x90, 67, 80]);
-        assert!(run(&mut g, "*", &[0x80, 60, 0]).is_empty());
-        assert_eq!(run(&mut g, "*", &[0x80, 67, 0]), vec![vec![0x80, 67, 0]]);
-    }
-
-    #[test]
-    fn mono_brought_back_note_uses_the_current_scale() {
-        let mut g = Guider::new("g");
-        g.mono = true;
-        run(&mut g, "*", &[0x90, 66, 100]); // F# -> F in C minor
-        run(&mut g, "*", &[0x90, 72, 100]);
-        set_scale(&mut g, 2, 0b1010_1011_0101); // D major: F# is in the scale
-        assert_eq!(run(&mut g, "*", &[0x80, 72, 0]), vec![vec![0x80, 72, 0], vec![0x90, 66, 100]]);
-    }
-
-    #[test]
-    fn mono_channels_are_separate() {
-        let mut g = Guider::new("g");
-        g.mono = true;
-        run(&mut g, "*", &[0x90, 60, 100]);
-        assert_eq!(run(&mut g, "*", &[0x91, 67, 100]), vec![vec![0x91, 67, 100]]);
-    }
-
-    #[test]
-    fn switching_mono_releases_sounding_notes_first() {
-        let mut g = Guider::new("g");
-        run(&mut g, "*", &[0x90, 60, 100]);
-        run(&mut g, "*", &[0x90, 67, 100]);
-        g.set_data("settings".into(), serde_json::json!({"root": 0, "intervals": MINOR, "snap": "down", "mono": true})).unwrap();
-        assert_eq!(
-            run(&mut g, "*", &[0x90, 63, 100]),
-            vec![vec![0x80, 60, 0], vec![0x80, 67, 0], vec![0x90, 63, 100]]
-        );
-        // keys held before the switch are forgotten, their note-offs are dropped
-        assert!(run(&mut g, "*", &[0x80, 60, 0]).is_empty());
+    fn bypass_passes_notes_and_releases_what_was_sounding() {
+        let mut g = ScaleNode::new("g");
+        run(&mut g, "*", &[0x90, 61, 100]); // sounds C
+        assert_eq!(g.set_bypass(true).into_iter().map(|(_, b)| b).collect::<Vec<_>>(), vec![vec![0x80, 60, 0]]);
+        assert!(run(&mut g, "*", &[0x80, 61, 0]).is_empty(), "already released");
+        assert_eq!(run(&mut g, "*", &[0x90, 61, 100]), vec![vec![0x90, 61, 100]]);
+        // scale messages still apply while bypassed
+        set_scale(&mut g, 2, MAJOR);
+        assert_eq!(g.root, 2);
+        // un-bypass with C# still held: its pass-through note is released
+        assert_eq!(g.set_bypass(false).into_iter().map(|(_, b)| b).collect::<Vec<_>>(), vec![vec![0x80, 61, 0]]);
+        assert!(g.set_bypass(false).is_empty(), "no change, nothing sent");
     }
 
     #[test]
     fn settings_round_trip() {
-        let mut g = Guider::new("g");
+        let mut g = ScaleNode::new("g");
         g.set_data("settings".into(), serde_json::json!({"root": 14, "intervals": 0xFFFF, "snap": "nearest"})).unwrap();
         assert_eq!((g.root, g.intervals, g.snap), (2, 0x0FFF, Snap::Nearest));
         let v = Device::serialize(&g).unwrap();
         assert_eq!(v["snap"], "nearest");
-        assert_eq!(v["class"], "guider");
+        assert_eq!(v["class"], "scale");
     }
 }

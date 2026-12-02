@@ -278,6 +278,17 @@ export default defineStore('graph', {
       }
     },
 
+    async setBypass(id, bypassed) {
+      const node = this.getNode(id)
+      if (!node) return
+      try {
+        await invoke('set_bypass', { id, bypassed })
+        node.bypassed = bypassed
+      } catch (err) {
+        appStore().handleError(err)
+      }
+    },
+
     async getDevice(id) {
       try {
         return camelCase(await invoke('get_device', { id }))

@@ -4,7 +4,7 @@ import ReplacePopup from './ReplacePopup.vue'
 import Checkbox from '../global/forms/Checkbox.vue';
 import InspMapper from './InspMapper.vue';
 import InspDelay from './InspDelay.vue';
-import InspGuider from './InspGuider.vue';
+import InspScale from './InspScale.vue';
 import InspScript from './InspScript.vue';
 import InspTrigger from './InspTrigger.vue'
 export default {
@@ -13,7 +13,7 @@ export default {
     Checkbox,
     InspMapper,
     InspDelay,
-    InspGuider,
+    InspScale,
     InspScript,
     InspTrigger
   },
@@ -26,7 +26,8 @@ export default {
     device: vm => vm.$store.graph
       .getNode(vm.$store.graph.selected),
     isInput: vm => vm.device?.class === 'input',
-    isOutput: vm => vm.device?.class === 'output'
+    isOutput: vm => vm.device?.class === 'output',
+    canBypass: vm => vm.device && !['input', 'output', 'virtual', 'note'].includes(vm.device.class)
   },
   methods: {
     stripPrefix(id) {
@@ -72,6 +73,10 @@ export default {
           </button>
         </div>
       </div>
+      <label v-if="canBypass" class="flex gap-8 mb-1rem" style="align-items: center">
+        <input type="checkbox" :checked="device.bypassed" @change="e => $store.graph.setBypass(device.id, e.target.checked)">
+        <span>Bypass (pass messages through unchanged)</span>
+      </label>
       <div class="font-lighter">Name</div>
       <div
         ref="name"
@@ -111,9 +116,12 @@ export default {
         <insp-delay :device="device">
         </insp-delay>
       </div>
-      <div v-if="device.class === 'guider'">
-        <insp-guider :device="device">
-        </insp-guider>
+      <div v-if="device.class === 'scale'">
+        <insp-scale :device="device">
+        </insp-scale>
+      </div>
+      <div v-if="device.class === 'mono'" class="font-lighter mt-1rem">
+        One note per channel, last key wins. Releasing the newest key brings back the older held key.
       </div>
       <div v-if="device.class === 'script'">
         <insp-script :device="device">
