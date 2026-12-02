@@ -214,17 +214,20 @@ impl Hub {
         let mut results = Vec::new();
         // fetch connectors from this source to destinations
         for c in self.connectors.iter().filter(|c|
-            c.from == from && (to == "*" || c.to == to) && // to == "*" means to any connected device
-            c.from_port == from_port && c.to_port == to_port)
+            // to == "*" means to any connected device and any of its input ports
+            // (inputs and delays send this way); otherwise match the exact destination port
+            c.from == from && c.from_port == from_port &&
+            (to == "*" || (c.to == to && c.to_port == to_port)))
         {
             // fetch the matching device to this connector destination
             if let Some(device) = self.devices.iter_mut().find(|d| d.get_id() == c.to) {
                 // process the midi message inside the device,
                 // or pass it straight through if the device is bypassed and leaves bypass to the hub
                 let processed = if self.bypassed.contains(&c.to) && !device.handles_bypass() {
-                    if to_port == "*" { vec![("*".to_string(), bytes.clone())] } else { vec![] }
+                    if c.to_port == "*" { vec![("*".to_string(), bytes.clone())] } else { vec![] }
                 } else {
-                    device.process(&bytes.clone(), from, to, from_port, to_port)
+                    // tell the device which of its input ports the message arrived on
+                    device.process(&bytes.clone(), from, &c.to, from_port, &c.to_port)
                 };
                 for result in processed {
                     let target_port = result.0;
@@ -353,6 +356,58 @@ mod tests {
         assert!(hub.disconnect("*", "*", "*", "*"));
         assert!(!hub.disconnect("*", "*", "*", "*"));
     }
+    #[test]
+    #[serial]
+    fn input_reaches_a_named_input_port_and_the_device_sees_the_port() {
+        // a device that echoes the port it received on as the first byte
+        #[derive(Serialize)]
+        struct PortEcho { id: String, class: String, got: Vec<String> }
+        impl Device for PortEcho {
+            fn get_id(&self) -> &str { &self.id }
+            fn get_class(&self) -> &str { &self.class }
+            fn process(&mut self, _b: &Vec<u8>, _f: &str, _t: &str, _fp: &str, to_port: &str) -> Vec<(String, Vec<u8>)> {
+                self.got.push(to_port.to_string());
+                vec![]
+            }
+            fn init(&mut self) -> Result<(), Box<dyn std::error::Error>> { Ok(()) }
+            fn destroy(&mut self) {}
+            fn serialize(&self) -> Result<Value, Error> { serde_json::to_value(self) }
+            fn get_data(&mut self, _key: String) -> Result<Option<Value>, String> { Ok(None) }
+            fn set_data(&mut self, _key: String, _data:Value) -> Result<(), String> { Ok(()) }
+            fn delete_data(&mut self, _key: String) -> Result<(), String> { Ok(()) }
+        }
+        let hub_instance = Hub::get_instance();
+        let mut hub = hub_instance.lock().unwrap_or_else(|e| e.into_inner());
+        hub.destroy();
+        hub.add_device(Box::new(PortEcho { id: "s".into(), class: "echo".into(), got: vec![] }));
+        hub.connect("in1", "s", "*", "*");
+        hub.connect("in2", "s", "*", "scale");
+        // inputs send with to = "*", to_port = "*"
+        hub.process(0, &vec![0xB0, 102, 4], "in1", "*", "*", "*");
+        hub.process(0, &vec![0xB0, 102, 4], "in2", "*", "*", "*");
+        let v = hub.serialize_device("s").unwrap();
+        assert_eq!(v["got"], serde_json::json!(["*", "scale"]));
+    }
+
+    #[test]
+    #[serial]
+    fn bypassed_device_passes_through_on_star_port_only() {
+        let hub_instance = Hub::get_instance();
+        let mut hub = hub_instance.lock().unwrap_or_else(|e| e.into_inner());
+        hub.destroy();
+        hub.add_device(Box::new(MockDevice::new("1")));
+        hub.add_device(Box::new(MockDevice::new("2")));
+        hub.connect("in", "1", "*", "*");
+        hub.connect("1", "2", "*", "*");
+        hub.set_bypass("1", true).unwrap();
+        hub.process(0, &vec![100, 100, 100], "in", "*", "*", "*");
+        let get_device = |value: Option<Value>| serde_json::from_value::<MockDevice>(value.unwrap()).expect("Invalid JSON");
+        // device 1 bypassed: untouched; device 2 receives the original bytes and adds 1
+        assert!(get_device(hub.serialize_device("1")).bytes.is_empty());
+        assert_eq!(get_device(hub.serialize_device("2")).bytes[0], 101);
+        assert!(hub.is_bypassed("1"));
+    }
+
     #[test]
     #[serial]
     fn process() {
