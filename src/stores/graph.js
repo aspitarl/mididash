@@ -278,6 +278,14 @@ export default defineStore('graph', {
       }
     },
 
+    async getDevice(id) {
+      try {
+        return camelCase(await invoke('get_device', { id }))
+      } catch (err) {
+        return null
+      }
+    },
+
     async setDeviceProperty(id, key, data) {
       const device = this.getNode(id)
       if (!device) return

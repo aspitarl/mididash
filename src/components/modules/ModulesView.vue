@@ -8,6 +8,7 @@ import IVirtual from '../../assets/virtual.svg'
 import IMap from '../../assets/map.svg'
 import ISplit from '../../assets/split.svg'
 import IDelay from '../../assets/delay.svg'
+import IGuider from '../../assets/guider.svg'
 import IMonitor from '../../assets/monitor.svg'
 import INote from '../../assets/note.svg'
 import IScript from '../../assets/script.svg'
@@ -23,6 +24,7 @@ export default {
     IMap,
     ISplit,
     IDelay,
+    IGuider,
     IMonitor,
     INote,
     IScript,
@@ -154,6 +156,15 @@ export default {
           <i-delay class="icon">
           </i-delay>
           <div>Delay</div>
+        </div>
+        <div
+          class="guider list-item flex gap-8" :draggable="true"
+          @dragstart="e => onDragstart(e, { class: 'guider' })"
+          @dragend="onDragend"
+        >
+          <i-guider class="icon">
+          </i-guider>
+          <div>Guider</div>
         </div>
         <div
           class="monitor list-item flex gap-8" :draggable="true"

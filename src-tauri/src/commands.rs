@@ -1,4 +1,5 @@
 use crate::devices::delay::Delay;
+use crate::devices::guider::Guider;
 use crate::devices::script::Script;
 use crate::devices::trigger::Trigger;
 use crate::{app, utils};
@@ -175,6 +176,9 @@ pub fn add_device(id: String, class: String) -> Result<Value, String> {
         },
         "delay" => {
             device = Some(Box::new(Delay::new(&id)));
+        },
+        "guider" => {
+            device = Some(Box::new(Guider::new(&id)));
         },
         "trigger" => {
             device = Some(Box::new(Trigger::new(&id)));

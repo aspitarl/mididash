@@ -26,6 +26,7 @@ pub mod devices {
     pub mod splitter;
     pub mod mapper;
     pub mod delay;
+    pub mod guider;
     pub mod script;
     pub mod trigger;
 }

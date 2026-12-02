@@ -4,6 +4,7 @@ import ReplacePopup from './ReplacePopup.vue'
 import Checkbox from '../global/forms/Checkbox.vue';
 import InspMapper from './InspMapper.vue';
 import InspDelay from './InspDelay.vue';
+import InspGuider from './InspGuider.vue';
 import InspScript from './InspScript.vue';
 import InspTrigger from './InspTrigger.vue'
 export default {
@@ -12,6 +13,7 @@ export default {
     Checkbox,
     InspMapper,
     InspDelay,
+    InspGuider,
     InspScript,
     InspTrigger
   },
@@ -108,6 +110,10 @@ export default {
       <div v-if="device.class === 'delay'">
         <insp-delay :device="device">
         </insp-delay>
+      </div>
+      <div v-if="device.class === 'guider'">
+        <insp-guider :device="device">
+        </insp-guider>
       </div>
       <div v-if="device.class === 'script'">
         <insp-script :device="device">

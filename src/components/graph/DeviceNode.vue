@@ -7,6 +7,7 @@ import IVirtual from '../../assets/virtual.svg'
 import IMap from '../../assets/map.svg'
 import ISplit from '../../assets/split.svg'
 import IDelay from '../../assets/delay.svg'
+import IGuider from '../../assets/guider.svg'
 import IMonitor from '../../assets/monitor.svg'
 import INote from '../../assets/note.svg'
 import IScript from '../../assets/script.svg'
@@ -21,6 +22,7 @@ export default {
     IMap,
     ISplit,
     IDelay,
+    IGuider,
     IMonitor,
     INote,
     IScript,

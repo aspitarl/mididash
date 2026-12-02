@@ -15,6 +15,7 @@ use std::sync::OnceLock;
 use lazy_static::lazy_static;
 
 use crate::devices::delay::Delay;
+use crate::devices::guider::Guider;
 use crate::devices::device::Device;
 use crate::devices::input::Input;
 use crate::devices::mapper::Mapper;
@@ -228,6 +229,16 @@ pub fn load_project(project: Project) -> Result<(), Box<dyn std::error::Error>> 
                 let mut delay = Delay::new(id);
                 delay.set_data("delay".to_string(), d.get("delay").unwrap().clone())?;
                 hub.add_device(Box::new(delay));
+            },
+            "guider" => {
+                let mut guider = Guider::new(id);
+                let settings = json!({
+                    "root": d.get("root").cloned().unwrap_or(json!(0)),
+                    "intervals": d.get("intervals").cloned().unwrap_or(json!(crate::devices::guider::MINOR)),
+                    "snap": d.get("snap").cloned().unwrap_or(json!("down")),
+                });
+                guider.set_data("settings".to_string(), settings)?;
+                hub.add_device(Box::new(guider));
             },
             "trigger" => {
                 let trigger = Trigger::new(id);
