@@ -43,24 +43,52 @@ function readIntervals(v) {
     if (n.length > 0) intervals = n;
 }
 
-// live.thisdevice bangs when the device is ready; the Live API can only be used after that
-function bang() {
-    if (rootApi === null) {
+// The Live API is only usable once the device is ready (live.thisdevice bangs then). An API object
+// created too early has id 0: it reads as 0 and never calls back. So check the id, recreate dead
+// objects, and retry every half second until Live answers.
+var retryTask = new Task(bang, this);
+var retries = 0;
+var MAX_RETRIES = 20;
+
+function apiReady(api) {
+    return api !== null && Number(api.id) !== 0;
+}
+
+function connect() {
+    if (!apiReady(rootApi)) {
         rootApi = new LiveAPI(onRoot, "live_set");
         rootApi.property = "root_note";
+    }
+    if (!apiReady(scaleApi)) {
         scaleApi = new LiveAPI(onScale, "live_set");
         scaleApi.property = "scale_intervals";
-        var r = rootApi.get("root_note");
-        var iv = scaleApi.get("scale_intervals");
-        post("Scale Out: raw get root_note = [" + r + "], scale_intervals = [" + iv + "]\n");
-        readRoot(r);
-        readIntervals(iv);
     }
+    return apiReady(rootApi) && apiReady(scaleApi);
+}
+
+function bang() {
+    if (!connect()) {
+        if (retries < MAX_RETRIES) {
+            retries++;
+            post("Scale Out: Live API not ready, retry " + retries + "\n");
+            retryTask.schedule(500);
+        } else {
+            post("Scale Out: Live API never became ready; send a bang to try again\n");
+            retries = 0;
+        }
+        return;
+    }
+    retries = 0;
+    var r = rootApi.get("root_note");
+    var iv = scaleApi.get("scale_intervals");
+    post("Scale Out: raw get root_note = [" + r + "], scale_intervals = [" + iv + "]\n");
+    readRoot(r);
+    readIntervals(iv);
     send();
 }
 
 function resend() {
-    send();
+    bang();
 }
 
 function onRoot(args) {
