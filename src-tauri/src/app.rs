@@ -236,6 +236,7 @@ pub fn load_project(project: Project) -> Result<(), Box<dyn std::error::Error>> 
                     "root": d.get("root").cloned().unwrap_or(json!(0)),
                     "intervals": d.get("intervals").cloned().unwrap_or(json!(crate::devices::guider::MINOR)),
                     "snap": d.get("snap").cloned().unwrap_or(json!("down")),
+                    "mono": d.get("mono").cloned().unwrap_or(json!(false)),
                 });
                 guider.set_data("settings".to_string(), settings)?;
                 hub.add_device(Box::new(guider));

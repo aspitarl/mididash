@@ -1,6 +1,6 @@
 # Guider node (fork-only, Elation Station)
 
-Status: G1 (scale snap) built 2026-12-01 on branch `feature/guider`. Replaces the "DMK Guider" rack in the Ableton sets, once, before Ableton.
+Status: G1 (scale snap) and G3 (mono) built 2026-12-01 on branch `feature/guider`. Replaces the "DMK Guider" rack in the Ableton sets, once, before Ableton.
 
 ## What the rack does today (read from the five .als sets)
 - Scale: Ableton Scale device following the set's scale; out-of-scale notes move down a semitone. On in every set.
@@ -9,8 +9,8 @@ Status: G1 (scale snap) built 2026-12-01 on branch `feature/guider`. Replaces th
 
 ## Stages
 - **G1 scale snap** (this branch): done, see below.
-- **G2 Scale Out**: a Max for Live device that sends the set's root and scale as the scale message below. Not built.
-- **G3 mono**: last-note priority, on/off per node. Open question: on release, re-sound the older held note or stay silent?
+- **G2 Scale Out**: a Max for Live device that sends the set's root and scale as the scale message below, through a Windows MIDI Services loopback port (built into Windows; no loopMIDI needed). Not built.
+- **G3 mono**: done. Checkbox in the inspector, off by default. One note per channel, last key wins. Releasing the newest key brings back the most recent key still held (Lee, 2026-12-01), snapped to the current scale, at its original velocity. Releasing an older key is silent. Poly aftertouch only from the newest key. Switching mono on or off sends note-offs for everything sounding and forgets held keys.
 - **G4 quantize with Ableton Link**: deferred; not used in the sets.
 
 ## G1 behavior
@@ -35,4 +35,4 @@ Control change on MIDI channel 16 (status 0xBF):
 Send 118, 119, then 120. Nothing changes until 120 arrives. Example, D major (intervals 0 2 4 5 7 9 11): CC118=2, CC119=0b110101=53, CC120=0b101010=42.
 
 ## Tests
-`src-tauri/src/devices/guider.rs` has 11 unit tests. The Tauri test binary does not start on Windows (STATUS_ENTRYPOINT_NOT_FOUND, affects all mididash tests, not the guider), so run them on Linux, or in a scratch crate holding only `device.rs` and `guider.rs`.
+`src-tauri/src/devices/guider.rs` has 17 unit tests. The Tauri test binary does not start on Windows (STATUS_ENTRYPOINT_NOT_FOUND, affects all mididash tests, not the guider), so run them on Linux, or in a scratch crate holding only `device.rs` and `guider.rs`.

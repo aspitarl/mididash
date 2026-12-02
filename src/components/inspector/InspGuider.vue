@@ -27,6 +27,7 @@ export default {
       root: this.device.root,
       intervals: this.device.intervals,
       snap: this.device.snap,
+      mono: this.device.mono,
       timer: null,
     }
   },
@@ -54,11 +55,12 @@ export default {
       this.root = this.device.root
       this.intervals = this.device.intervals
       this.snap = this.device.snap
+      this.mono = this.device.mono
     },
     async refresh () {
       const data = await this.$store.graph.getDevice(this.device.id)
       if (data) {
-        Object.assign(this.device, { root: data.root, intervals: data.intervals, snap: data.snap })
+        Object.assign(this.device, { root: data.root, intervals: data.intervals, snap: data.snap, mono: data.mono })
         this.syncFromDevice()
       }
     },
@@ -70,7 +72,7 @@ export default {
       }
     },
     update () {
-      const settings = { root: this.root, intervals: this.intervals, snap: this.snap }
+      const settings = { root: this.root, intervals: this.intervals, snap: this.snap, mono: this.mono }
       this.$store.graph.setDeviceData(this.device.id, 'settings', settings)
     }
   }
@@ -99,6 +101,13 @@ export default {
     <option value="up">Move up</option>
     <option value="nearest">Nearest (ties down)</option>
   </select>
+  <div class="font-lighter mt-1rem mb-025rem">
+    Mono
+  </div>
+  <label class="flex gap-8" style="align-items: center">
+    <input v-model="mono" type="checkbox" @change="update">
+    <span>One note at a time (release brings back the older held key)</span>
+  </label>
   <div class="font-lighter mt-1rem">
     Now: {{ NOTE_NAMES[root] }} {{ scaleName }}
   </div>
