@@ -208,6 +208,26 @@ pub fn add_device(id: String, class: String) -> Result<Value, String> {
 }
 
 #[tauri::command]
+pub fn all_notes_off() -> Result<(), String> {
+    let hub_instance = Hub::get_instance();
+    let mut hub = hub_instance
+        .lock()
+        .map_err(|e| format!("Failed to acquire hub lock: {:?}", e))?;
+    hub.all_notes_off();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_ableton_set() -> String {
+    crate::set_follow::current_set()
+}
+
+#[tauri::command]
+pub fn file_exists(path: String) -> bool {
+    std::path::Path::new(&path).is_file()
+}
+
+#[tauri::command]
 pub fn set_bypass(id: String, bypassed: bool) -> Result<(), String> {
     let hub_instance = Hub::get_instance();
     let mut hub = hub_instance

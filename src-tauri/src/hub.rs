@@ -94,6 +94,18 @@ impl Hub {
         Ok(())
     }
 
+    /**
+     * All Notes Off (CC 123) and All Sound Off (CC 120) on every channel of every output port.
+     */
+    pub fn all_notes_off(&mut self) {
+        for device in self.devices.iter_mut().filter(|d| d.get_class() == "output") {
+            for ch in 0..16u8 {
+                device.process(&vec![0xB0 | ch, 123, 0], "", "", "*", "*");
+                device.process(&vec![0xB0 | ch, 120, 0], "", "", "*", "*");
+            }
+        }
+    }
+
     pub fn is_bypassed(&self, id: &str) -> bool {
         self.bypassed.contains(id)
     }

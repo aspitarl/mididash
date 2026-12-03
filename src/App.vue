@@ -4,7 +4,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { saveWindowState, StateFlags, restoreStateCurrent } from '@tauri-apps/plugin-window-state'
 import FlashMessages from './components/global/FlashMessages.vue'
 import MainView from './components/MainView.vue'
-import { EVT_WINDOW_SHOW, EVT_SETTINGS_CHANGE, EVT_PROJECT_NEW, EVT_ERROR, EVT_MIDI, EVT_FILE_OPEN, EVT_FILE_SAVE_AS, EVT_FILE_SAVE, EVT_SCRIPT_LOG, EVT_SCRIPT_ERROR, EVT_SHOW_ABOUT } from './globals'
+import { EVT_WINDOW_SHOW, EVT_SETTINGS_CHANGE, EVT_PROJECT_NEW, EVT_ERROR, EVT_MIDI, EVT_FILE_OPEN, EVT_FILE_SAVE_AS, EVT_FILE_SAVE, EVT_SCRIPT_LOG, EVT_SCRIPT_ERROR, EVT_SHOW_ABOUT, EVT_ABLETON_SET } from './globals'
 import { invoke } from "@tauri-apps/api/core";
 import AboutView from './components/AboutView.vue'
 import SettingsView from './components/SettingsView.vue'
@@ -33,6 +33,7 @@ export default {
     listen(EVT_FILE_SAVE_AS, this.$store.app.saveFileAs)
     listen(EVT_FILE_SAVE, this.$store.app.saveFile)
     listen(EVT_SHOW_ABOUT, this.$store.app.toggleAbout)
+    listen(EVT_ABLETON_SET, e => this.$store.app.onAbletonSet(e.payload))
 
     getCurrentWindow().onCloseRequested(this.onCloseRequested)
     restoreStateCurrent(StateFlags.ALL)
@@ -50,6 +51,9 @@ export default {
     this.$store.graph.init()
     await this.$store.app.init()
     await this.$store.app.onProjectNew() // fetch initial project and settings
+    // follow the Ableton set: pick up a set the watcher saw before the window was listening
+    const set = await invoke('get_ableton_set').catch(() => '')
+    if (set) await this.$store.app.onAbletonSet(set)
     if (import.meta.env.DEV) {
       await invoke('new_devices_project') // fix hot reloading by resetting to a new project
     }

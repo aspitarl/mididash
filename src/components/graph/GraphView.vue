@@ -317,6 +317,17 @@ export default {
     @dragover.prevent="onDragover"
     @click="onClickGraph"
   >
+    <div class="follow-banner" :class="{ off: !$store.app.followAbleton, busy: $store.app.followSwitching }" @click.stop>
+      <span class="label">Ableton</span>
+      <span class="set">{{ $store.app.abletonSet || '-' }}</span>
+      <span class="label">Project</span>
+      <span class="set">{{ $store.app.projectName() || 'not saved' }}</span>
+      <span
+        class="toggle"
+        :title="$store.app.followAbleton ? 'Following the Ableton set: click to stop switching projects' : 'Not following: click to switch projects with the Ableton set'"
+        @click="$store.app.setFollowAbleton(!$store.app.followAbleton)"
+      >{{ $store.app.followSwitching ? 'Switching...' : ($store.app.followAbleton ? 'Follow ON' : 'Follow OFF') }}</span>
+    </div>
     <div class="top-right-buttons" @click.stop>
       <div title="Snap to grid" :class="!$store.app.settings.disableGridSnap && 'active'" @click="toggleGridSnap">
         <i-magnet class="icon">
@@ -476,6 +487,41 @@ export default {
   position: relative;
   padding: 0 !important;
   display: flex;
+}
+.follow-banner {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--foreground);
+  font-size: 0.85em;
+}
+.follow-banner .label {
+  color: var(--text-lighter);
+}
+.follow-banner .set {
+  font-weight: 600;
+  margin-right: 6px;
+}
+.follow-banner .toggle {
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--edge-color);
+  color: #fff;
+}
+.follow-banner.off .toggle {
+  background: transparent;
+  border: 1px solid var(--text-lighter);
+  color: var(--text-lighter);
+}
+.follow-banner.busy .toggle {
+  background: var(--edge-active-color);
 }
 .top-right-buttons {
   position: absolute;

@@ -11,6 +11,7 @@ export const EVT_FILE_SAVE = 'save-file'
 export const EVT_SCRIPT_ERROR = 'script-error'
 export const EVT_SCRIPT_LOG = 'script-log'
 export const EVT_SHOW_ABOUT = 'show-about'
+export const EVT_ABLETON_SET = 'ableton-set'
 
 // APP EVENTS
 export const FIT_NODE = 'fit-node'

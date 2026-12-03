@@ -7,6 +7,7 @@ Fork-only additions (on top of upstream master):
 - Build fix: `stylus` and `sass` declared as dev dependencies.
 - Scale and Mono nodes, and bypass for every processing node: `scale-mono-spec.md`.
 - Hub fix: messages from inputs reach named input ports (the Scale node's Scale input).
+- Follow the Ableton set: one project file per set. See `follow-ableton.md`.
 
 Scale Out (the Max for Live device that sends Live's scale): elation-station `m4l-devices/`.
 

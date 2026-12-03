@@ -8,6 +8,7 @@ import graphStore from './graph';
 import { stripPrefix } from '../utils';
 import { DEFAULT_SCRIPT_TEMPLATES } from '../globals';
 import { saveWindowState, StateFlags } from '@tauri-apps/plugin-window-state'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 
 export default defineStore('app', {
   state: () => ({
@@ -34,7 +35,12 @@ export default defineStore('app', {
     },
     keys: { // keep track of modifiers pressed
       shift: false
-    }
+    },
+    // Follow the Ableton set: one project file per set, <set name>.json, in the current project's folder
+    abletonSet: '', // set name from Live's window title
+    followAbleton: localStorage.getItem('followAbleton') !== 'false', // on unless turned off
+    followSwitching: false,
+    followPending: null, // set name that arrived while a switch was running
   }),
   getters: {
     isLightTheme: vm => vm.settings.theme === 'light'
@@ -58,6 +64,82 @@ export default defineStore('app', {
       }
       this.settings.version = this.version
       await this.setSettings({})
+    },
+
+    projectName () {
+      const path = this.settings.projectPath || ''
+      return path.split(/[\\/]/).pop().replace(/\.json$/i, '')
+    },
+
+    updateWindowTitle () {
+      const project = this.projectName() || 'no project file'
+      const set = this.abletonSet ? `Ableton: ${this.abletonSet}` : 'Ableton: -'
+      const follow = this.followAbleton ? '' : ' (follow off)'
+      getCurrentWindow().setTitle(`Mididash - ${project} - ${set}${follow}`).catch(() => {})
+    },
+
+    setFollowAbleton (on) {
+      this.followAbleton = on
+      localStorage.setItem('followAbleton', on ? 'true' : 'false')
+      this.updateWindowTitle()
+      if (on && this.abletonSet) this.onAbletonSet(this.abletonSet)
+    },
+
+    /**
+     * Live switched to another set: save the current project, silence the outputs, and open
+     * <set>.json from the current project's folder. A set without a file starts from default.json
+     * (or the current project) and is saved under the set's name right away.
+     */
+    async onAbletonSet (name) {
+      this.abletonSet = name || ''
+      this.updateWindowTitle()
+      if (!this.followAbleton || !name || /^untitled$/i.test(name)) return
+      if (this.followSwitching) {
+        this.followPending = name
+        return
+      }
+      const current = this.settings.projectPath || ''
+      if (!current) {
+        this.showWarn(`Ableton set "${name}": open or save a project in your mididash projects folder first, then mididash follows the set.`, 10000)
+        return
+      }
+      const sep = current.includes('\\') ? '\\' : '/'
+      const dir = current.slice(0, current.lastIndexOf(sep))
+      const fileName = name.replace(/[<>:"/\\|?*]/g, '_') + '.json'
+      const target = dir + sep + fileName
+      if (target.toLowerCase() === current.toLowerCase()) return
+
+      this.followSwitching = true
+      try {
+        const from = this.projectName()
+        await this.saveCurrentProject()
+        await invoke('save_project_file')
+        await invoke('all_notes_off')
+        if (await invoke('file_exists', { path: target })) {
+          await invoke('open_project', { path: target })
+          await this.getSettings()
+          this.showSuccess(`Switched to "${name}" (saved "${from}")`, 6000)
+        } else {
+          const base = dir + sep + 'default.json'
+          if (await invoke('file_exists', { path: base })) {
+            await invoke('open_project', { path: base })
+          }
+          await invoke('set_project_path', { path: target })
+          await invoke('save_project_file')
+          await this.getSettings()
+          this.showInfo(`New set "${name}": created ${fileName} from ${(await invoke('file_exists', { path: base })) ? 'default.json' : `"${from}"`} (saved "${from}")`, 8000)
+        }
+      } catch (err) {
+        this.handleError(err)
+      } finally {
+        this.followSwitching = false
+        this.updateWindowTitle()
+      }
+      if (this.followPending) {
+        const next = this.followPending
+        this.followPending = null
+        if (next !== this.projectName()) await this.onAbletonSet(next)
+      }
     },
 
     async newDevicesProject () {
@@ -105,6 +187,7 @@ export default defineStore('app', {
       try {
         const settings = await invoke('get_settings')
         this.settings = camelCase(settings)
+        this.updateWindowTitle()
       } catch (e) {
         this.handleError(e)
       }

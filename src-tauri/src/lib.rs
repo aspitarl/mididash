@@ -16,6 +16,7 @@ pub mod hub;
 pub mod app;
 pub mod utils;
 pub mod commands;
+pub mod set_follow;
 pub mod devices {
     pub mod input;
     pub mod output;
@@ -77,6 +78,9 @@ pub fn run() {
 
             // Setup state
             app.manage(Mutex::new(State {}));
+
+            // Follow the Ableton Live set (window title); the frontend switches projects
+            set_follow::spawn_watcher();
 
             // Setup persistent store
             let store = app.store(SETTINGS_FILE)?;
@@ -162,6 +166,9 @@ pub fn run() {
             commands::add_device,
             commands::set_device_data,
             commands::set_bypass,
+            commands::all_notes_off,
+            commands::file_exists,
+            commands::get_ableton_set,
             commands::get_device_data,
             commands::get_device,
             commands::reconnect_device,
