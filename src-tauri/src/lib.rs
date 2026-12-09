@@ -17,6 +17,8 @@ pub mod app;
 pub mod utils;
 pub mod commands;
 pub mod set_follow;
+#[cfg(test)]
+mod preset_tests;
 pub mod devices {
     pub mod input;
     pub mod output;
