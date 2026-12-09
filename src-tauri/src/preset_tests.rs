@@ -144,6 +144,14 @@ fn pulled_apart_chords_and_vr_ccs_land_on_their_own_channels() {
     send("Mdash In - Left Controller", vec![0xB0, 20, 99]);
     assert_eq!(take(&log), vec![(chords.clone(), vec![0xB2, 20, 99])]);
 
+    // Controller Distance CC -> A-Chords channel 1 only
+    send("Mdash In - Controller Distance", vec![0xB3, 25, 70]);
+    assert_eq!(take(&log), vec![(chords.clone(), vec![0xB0, 25, 70])]);
+
+    // DMK knob CCs no longer reach A-Chords
+    send("Mdash In - DMK25", vec![0xB0, 22, 50]);
+    assert!(take(&log).iter().all(|(port, _)| port != &chords), "DMK CCs must not reach A-Chords");
+
     // VR notes are not passed (CC only)
     send("Mdash In - Vive Tracker L", vec![0x90, 60, 100]);
     assert_eq!(take(&log), vec![]);
