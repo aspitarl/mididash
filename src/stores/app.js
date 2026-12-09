@@ -313,7 +313,9 @@ export default defineStore('app', {
      * Saves current session to config file
      */
     async saveCurrentProject() {
-      this.preferences.lastSave = (new Date()).toISOString()
+      // No timestamp: it changed the file on every save and cluttered version control.
+      this.preferences.saved = true
+      delete this.preferences.lastSave
       this.preferences.version = this.version
       await invoke('save_current_project', { project: snakeCase({
         preferences: this.preferences,

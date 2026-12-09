@@ -115,7 +115,8 @@ export default {
     },
     async onProjectNew () {
       await this.$nextTick()
-      if (!this.$store.app.preferences.lastSave) { // if its a new project not an opened one
+      const prefs = this.$store.app.preferences
+      if (!prefs.saved && !prefs.lastSave) { // if its a new project not an opened one
         this.$store.graph.layoutNodes()
       }
       this.zoomNodes()
