@@ -87,8 +87,8 @@ export default defineStore('app', {
 
     /**
      * Live switched to another set: save the current project, silence the outputs, and open
-     * <set>.json from the current project's folder. A set without a file starts from default.json
-     * (or the current project) and is saved under the set's name right away.
+     * <set>.json from the current project's folder. A set without a file changes nothing: the current
+     * project stays open and a message says so (Elation Station preset rule, Lee 2026-12-13).
      */
     async onAbletonSet (name) {
       this.abletonSet = name || ''
@@ -112,22 +112,16 @@ export default defineStore('app', {
       this.followSwitching = true
       try {
         const from = this.projectName()
-        await this.saveCurrentProject()
-        await invoke('save_project_file')
-        await invoke('all_notes_off')
-        if (await invoke('file_exists', { path: target })) {
+        if (!(await invoke('file_exists', { path: target }))) {
+          // No file for this set: keep the current project; Save As creates one if wanted.
+          this.showWarn(`No mididash project for set "${name}" (${fileName}). Keeping "${from}". Use Save As to make one.`, 10000)
+        } else {
+          await this.saveCurrentProject()
+          await invoke('save_project_file')
+          await invoke('all_notes_off')
           await invoke('open_project', { path: target })
           await this.getSettings()
           this.showSuccess(`Switched to "${name}" (saved "${from}")`, 6000)
-        } else {
-          const base = dir + sep + 'default.json'
-          if (await invoke('file_exists', { path: base })) {
-            await invoke('open_project', { path: base })
-          }
-          await invoke('set_project_path', { path: target })
-          await invoke('save_project_file')
-          await this.getSettings()
-          this.showInfo(`New set "${name}": created ${fileName} from ${(await invoke('file_exists', { path: base })) ? 'default.json' : `"${from}"`} (saved "${from}")`, 8000)
         }
       } catch (err) {
         this.handleError(err)

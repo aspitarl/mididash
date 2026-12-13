@@ -1,6 +1,6 @@
 # Follow the Ableton set
 
-mididash keeps one project file per Ableton set and switches with Live. Built 2026-12-02 for Lee's rig (decided with Lee: save before switching, new sets start from default.json, files in elation-station `mididash_settings/`).
+mididash keeps one project file per Ableton set and switches with Live. Built 2026-12-02 for Lee's rig (decided with Lee: save before switching, files in elation-station `mididash_settings/`). Changed 2026-12-13: a set without a file no longer creates one from default.json.
 
 ## How it works
 - A watcher reads Live's window title every 2 seconds (`tasklist`, Windows only), using the same parsing as harmkit's preset follower: `<set>[*] - Ableton Live 12 Suite`.
@@ -9,7 +9,7 @@ mididash keeps one project file per Ableton set and switches with Live. Built 20
   1. saves the current project to its file;
   2. sends All Notes Off and All Sound Off (CC 123 and 120) on every channel of every output;
   3. opens `<set name>.json` from the same folder (characters not allowed in file names become `_`).
-- A set with no file yet: mididash opens `default.json` (or keeps the current project if there is none), saves it as `<set name>.json` straight away, and says so.
+- A set with no file yet: nothing changes. The current project stays open and a message says there's no project for that set (Lee, 2026-12-13: same rule as harmkit; the Elation Station preset convention is in Music-notes `docs/preset-following-spec.md`). Use Save As in the projects folder to make one.
 - Live's unsaved "Untitled" set is ignored.
 
 ## Seeing what it does
