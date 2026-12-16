@@ -3,7 +3,7 @@
 mididash keeps one project file per Ableton set and switches with Live. Built 2026-12-02 for Lee's rig (decided with Lee: save before switching, files in elation-station `mididash_settings/`). Changed 2026-12-13: a set without a file no longer creates one from default.json.
 
 ## How it works
-- A watcher reads Live's window title every 2 seconds (`tasklist`, Windows only), using the same parsing as harmkit's preset follower: `<set>[*] - Ableton Live 12 Suite`.
+- A watcher reads Live's window title once a second (EnumWindows, Windows only; `tasklist /v` took 10-30 s and was dropped 2026-12-15), using the same parsing as harmkit's preset follower: `<set>[*] - Ableton Live 12 Suite`. Turning Follow off and on re-checks at once.
 - The project files live in **the folder of the current project file**. For the rig that is `elation-station\mididash_settings\`. Open `default.json` (or any set file) there once; from then on mididash follows.
 - When the set changes, mididash:
   1. saves the current project to its file;

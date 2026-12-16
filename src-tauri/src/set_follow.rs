@@ -48,35 +48,66 @@ pub fn ableton_titles_from_tasklist(output: &str) -> Vec<String> {
         .collect()
 }
 
-/// Poll Live's window title every 2 seconds and emit EVT_ABLETON_SET when the set changes.
+/// The set name in a list of window titles: the first one that is a Live main window. Nothing may
+/// follow Live's own name, so a browser tab "Docs - Ableton Live 12 Suite - Firefox" doesn't count.
+/// Same rule as harmkit's `set_from_window_titles`.
+pub fn set_from_window_titles(titles: &[String]) -> Option<String> {
+    titles.iter().find_map(|t| {
+        let idx = t.find(" - Ableton Live")?;
+        let rest = &t[idx + 3..];
+        let rest = rest.split(" [").next().unwrap_or(rest);
+        if rest.contains(" - ") {
+            return None;
+        }
+        set_name_from_title(t)
+    })
+}
+
+/// Titles of the visible top-level windows (EnumWindows: well under a millisecond; `tasklist /v`
+/// took 10-30 s on Lee's PCs, 2026-12-15).
+#[cfg(windows)]
+pub fn visible_window_titles() -> Vec<String> {
+    use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextLengthW, GetWindowTextW, IsWindowVisible};
+    unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        // SAFETY: lparam is the &mut Vec passed below, alive for the whole EnumWindows call.
+        let titles = &mut *(lparam as *mut Vec<String>);
+        if IsWindowVisible(hwnd) != 0 {
+            let len = GetWindowTextLengthW(hwnd);
+            if len > 0 {
+                let mut buf = vec![0u16; len as usize + 1];
+                let n = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+                if n > 0 {
+                    titles.push(String::from_utf16_lossy(&buf[..n as usize]));
+                }
+            }
+        }
+        1
+    }
+    let mut titles: Vec<String> = Vec::new();
+    unsafe {
+        EnumWindows(Some(collect), &mut titles as *mut Vec<String> as LPARAM);
+    }
+    titles
+}
+
+/// Read Live's window title once a second and emit EVT_ABLETON_SET when the set changes.
 /// Windows only; elsewhere it does nothing.
 pub fn spawn_watcher() {
     #[cfg(windows)]
     std::thread::spawn(|| {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let mut last: Option<String> = None;
         loop {
-            let output = std::process::Command::new("tasklist")
-                .args(["/v", "/fo", "csv", "/nh", "/fi", "imagename eq Ableton*"])
-                .creation_flags(CREATE_NO_WINDOW)
-                .output();
-            if let Ok(out) = output {
-                let text = String::from_utf8_lossy(&out.stdout);
-                let set = ableton_titles_from_tasklist(&text)
-                    .iter()
-                    .find_map(|t| set_name_from_title(t));
-                if let Some(name) = set {
-                    if last.as_deref() != Some(name.as_str()) {
-                        last = Some(name.clone());
-                        if let Ok(mut cur) = CURRENT_SET.lock() {
-                            *cur = name.clone();
-                        }
-                        app::emit(EVT_ABLETON_SET, name);
+            if let Some(name) = set_from_window_titles(&visible_window_titles()) {
+                if last.as_deref() != Some(name.as_str()) {
+                    last = Some(name.clone());
+                    if let Ok(mut cur) = CURRENT_SET.lock() {
+                        *cur = name.clone();
                     }
+                    app::emit(EVT_ABLETON_SET, name);
                 }
             }
-            std::thread::sleep(std::time::Duration::from_secs(2));
+            std::thread::sleep(std::time::Duration::from_secs(1));
         }
     });
 }
@@ -92,6 +123,14 @@ mod tests {
         assert_eq!(set_name_from_title("A - B - Ableton Live 12 Suite").as_deref(), Some("A - B"));
         assert_eq!(set_name_from_title("Ableton Live 12 Suite - Old Order").as_deref(), Some("Old Order"));
         assert_eq!(set_name_from_title("Notepad"), None);
+    }
+
+    #[test]
+    fn set_from_window_titles_takes_live_main_windows_only() {
+        let t = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(set_from_window_titles(&t(&["Inbox - Mail", "Severance - Ableton Live 12 Suite"])).as_deref(), Some("Severance"));
+        assert_eq!(set_from_window_titles(&t(&["Docs - Ableton Live 12 Suite - Google Chrome"])), None);
+        assert_eq!(set_from_window_titles(&t(&["Sands - v2 - Ableton Live 12 Suite"])).as_deref(), Some("Sands - v2"));
     }
 
     #[test]
