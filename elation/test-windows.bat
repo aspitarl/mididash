@@ -20,10 +20,10 @@ if errorlevel 1 (
   exit /b 1
 )
 
+rem Finds Visual Studio (any edition, including Build Tools) with vswhere, which its installer always adds.
 set "VCVARS="
-for %%D in ("18\Community" "18\BuildTools" "2022\Community" "2022\BuildTools") do (
-  if not defined VCVARS if exist "%ProgramFiles%\Microsoft Visual Studio\%%~D\VC\Auxiliary\Build\vcvars64.bat" set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\%%~D\VC\Auxiliary\Build\vcvars64.bat"
-)
+set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+if exist "%VSWHERE%" for /f "usebackq delims=" %%I in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VCVARS=%%I\VC\Auxiliary\Build\vcvars64.bat"
 if not defined VCVARS (
   echo ERROR: no Visual Studio install with vcvars64.bat found. Install Visual Studio Build Tools with the C++ workload.
   exit /b 1
